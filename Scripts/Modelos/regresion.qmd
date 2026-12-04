@@ -3,100 +3,30 @@ title: "Regresión"
 format: html
 ---
 
-## Regresión
-
-1. Probar los modelos candidatos y seleccionar uno según los criterios de información, las medidas de desempeño y el diagnóstico de los residuos.
-
-2. Incluir una breve descripción del análisis realizado.
-
-3. Exportar el modelo seleccionado en formato RDS a `Resultados/Modelos` y el gráfico del ajuste a `Resultados/Graficos`.
-
-4. Limitar el análisis al ajuste del consumo observado.
-
-
-## Carga los datos
+# Librerías y datos
 
 ```{r}
 library(forecast)
 library(ggplot2)
+library(lmtest)
 
 source("../../Scripts/Utils/utils.R")
 
-gas <- readRDS("../../Datos/datos_limpios.rds")
-
-class(gas)
-start(gas)
-end(gas)
-frequency(gas)
-
-length(gas)
-anyNA(gas)
-all(is.finite(gas))
-all(gas > 0)
-
-```
-
-
-
-## Dividir los datos
-
-```{r}
+gas   <- readRDS("../../Datos/datos_limpios.rds")
 train <- window(gas / 1e3, start = c(2000, 1), end = c(2025, 6))
 test  <- window(gas / 1e3, start = c(2025, 7), end = c(2026, 6))
 
 c(entrenamiento = length(train), prueba = length(test))
 ```
 
-
-
-## Explorar la serie
-
-```{r}
-autoplot(gas) +
-  tema_graficos(
-    titulo_x = "Año",
-    titulo_y = "Consumo de gas (millones de pies cúbicos)",
-    usar_linea = FALSE
-  )
-
-```
-
-
-
-```{r}
-ggseasonplot(gas) +
-  labs(colour = "Año") +
-  tema_graficos(
-    titulo_x = "Mes",
-    titulo_y = "Consumo de gas (millones de pies cúbicos)",
-    usar_linea = FALSE
-  )
-```
-
-
-
-```{r}
-descomp_gas <- decompose(gas, type = "additive")
-
-autoplot(descomp_gas) +
-  tema_graficos(
-    titulo_x = "Año",
-    titulo_y = "",
-    usar_linea = FALSE
-  )
-
-```
-
-
-El consumo de gas suele ser mayor al inicio y al final del año y menor a mediados de año.
-
+# Exploración espectral de la serie
 
 ```{r}
 espectro_gas <- stats::spec.pgram(
   as.numeric(gas),
-  demean = TRUE,
+  demean  = TRUE,
   detrend = FALSE,
-  plot = FALSE
+  plot    = FALSE
 )
 
 pico <- which.max(espectro_gas$spec)
@@ -111,52 +41,59 @@ abline(v = frecuencia_pico, col = "red", lty = 2)
 1 / frecuencia_pico
 ```
 
-El pico más alto del periodograma se muestra en un ciclo de 11,85 meses que coincide con el patrón que se observa en la serie.
+El pico más alto del periodograma se muestra en un ciclo de 11.85 meses, coincidiendo con el patrón estacional anual de la serie.
 
+# Ajuste de los modelos candidatos
 
-## Ajustar los modelos candidatos
-
-Se ajustaron cuatro modelos. Uno usa indicadores mensuales y los otros tres representan la estacionalidad con Fourier para K = 1, 2 y 3.
-
+Se ajustan cuatro especificaciones: una con indicadores mensuales (enero como referencia) y tres con términos de Fourier ($K = 1, 2, 3$).
 
 ```{r}
-
-mod_meses <- tslm(train ~ season)
+mod_meses    <- tslm(train ~ season)
 mod_fourier1 <- tslm(train ~ fourier(train, K = 1))
 mod_fourier2 <- tslm(train ~ fourier(train, K = 2))
 mod_fourier3 <- tslm(train ~ fourier(train, K = 3))
 
-modelos <- list(
+modelos_reg <- list(
   "Indicadores mensuales" = mod_meses,
-  "Fourier K = 1" = mod_fourier1,
-  "Fourier K = 2" = mod_fourier2,
-  "Fourier K = 3" = mod_fourier3
-)
-```
-
-
-## Verificar supuestos
-
-```{r}
-
-diagnostico_bg <- data.frame(
-  Modelo = names(modelos),
-  Valor_p = vapply(modelos, function(modelo) {
-    lmtest::bgtest(modelo, order = 24)$p.value
-  }, numeric(1)),
-  row.names = NULL
+  "Fourier K = 1"         = mod_fourier1,
+  "Fourier K = 2"         = mod_fourier2,
+  "Fourier K = 3"         = mod_fourier3
 )
 
-diagnostico_bg
+summary(mod_meses)
+summary(mod_fourier1)
+summary(mod_fourier2)
+summary(mod_fourier3)
 ```
 
-
+# Diagnóstico de residuos y verificación de supuestos
 
 ```{r}
-residuos_modelos <- do.call(rbind, lapply(names(modelos), function(nombre) {
+# Indicadores mensuales
+checkresiduals(mod_meses, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(mod_meses))))
+
+# Fourier K = 1
+checkresiduals(mod_fourier1, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(mod_fourier1))))
+
+# Fourier K = 2
+checkresiduals(mod_fourier2, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(mod_fourier2))))
+
+# Fourier K = 3
+checkresiduals(mod_fourier3, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(mod_fourier3))))
+
+diagnostico_reg <- diagnostico_residuos(modelos_reg, lag = 24)
+diagnostico_reg
+```
+
+```{r}
+residuos_modelos <- do.call(rbind, lapply(names(modelos_reg), function(nombre) {
   data.frame(
-    modelo = nombre,
-    residuo = as.numeric(residuals(modelos[[nombre]]))
+    modelo  = nombre,
+    residuo = as.numeric(residuals(modelos_reg[[nombre]]))
   )
 }))
 
@@ -165,112 +102,65 @@ ggplot(residuos_modelos, aes(sample = residuo)) +
   stat_qq_line() +
   facet_wrap(~ modelo, ncol = 2) +
   tema_graficos(
-    titulo_x = "Cuantiles teóricos",
-    titulo_y = "Cuantiles de los residuos",
+    titulo_x   = "Cuantiles teóricos",
+    titulo_y   = "Cuantiles de los residuos",
     usar_linea = FALSE
   )
 ```
 
-La prueba de Breusch–Godfrey hasta el rezago 24 encontró evidencia de autocorrelación en los residuos de los cuatro modelos y también se comprobó que no se cumple el supuesto de normalidad en los modelos ajustados.
+La prueba de Breusch-Godfrey hasta el rezago 24 encontró evidencia de autocorrelación en los residuos de los cuatro modelos, y la prueba de Shapiro-Wilk rechazó la normalidad en todos ellos.
 
-
-
-## Comparar modelos
+# Evaluación y selección del modelo
 
 ```{r}
-errores <- do.call(rbind, lapply(modelos, function(modelo) {
-  accuracy(modelo)[1, c("RMSE", "MAE", "MAPE")]
-}))
-
-comparacion <- data.frame(
-  Modelo = names(modelos),
-  AIC = vapply(modelos, AIC, numeric(1)),
-  BIC = vapply(modelos, BIC, numeric(1)),
-  RMSE = errores[, "RMSE"],
-  MAE = errores[, "MAE"],
-  MAPE = errores[, "MAPE"],
-  row.names = NULL
+newdata_reg <- list(
+  NULL,
+  data.frame(fourier(train, K = 1, h = length(test))),
+  data.frame(fourier(train, K = 2, h = length(test))),
+  data.frame(fourier(train, K = 3, h = length(test)))
 )
 
-comparacion
+comparacion_reg <- tabla_indicadores(modelos_reg, test, newdata_list = newdata_reg)
+comparacion_reg
 ```
 
+Se selecciona el modelo con indicadores mensuales por obtener los menores valores de RMSE, MAE, MAPE y AIC.
 
-Para explicar el patrón anual del consumo de gas, ajustamos cuatro modelos. Tenemos Uno con indicadores mensuales y en los otros tres se usaron términos de Fourier con uno, dos y tres armónicos. Elegimos el modelo con indicadores mensuales porque tuvo el menor AIC, RMSE y MAE. La prueba de Breusch–Godfrey encontró autocorrelación en los residuos del modelo seleccionado.
+# Exportables
 
-El modelo seleccionado fue el siguiente:
-
-$$
-Y_t = \alpha_0 + \beta_1 I_1 + \cdots + \beta_{11} I_{11} + \epsilon_t.
-$$
-
-
-
+## Modelo ganador
 
 ```{r}
-pronostico_prueba <- forecast::forecast(mod_meses, h = length(test))
-
-metricas_prueba <- forecast::accuracy(pronostico_prueba, test)[
-  "Test set", c("RMSE", "MAE"), drop = FALSE
-]
-
-metricas_prueba
+saveRDS(mod_meses, file = "../../Resultados/Modelos/regresion_modelo.rds")
 ```
 
-
-
-## Gráfico del ajuste
+## Tablas
 
 ```{r}
+saveRDS(comparacion_reg, file = "../../Resultados/Tablas/tabla_regresion.rds")
+saveRDS(diagnostico_reg, file = "../../Resultados/Tablas/diagnostico_regresion.rds")
+```
 
-modelo_elegido <- mod_meses
+## Gráficos
 
-grafico_ajuste <- autoplot(gas, series = "Observada") +
-  autolayer(fitted(modelo_elegido), series = "Ajustada") +
+```{r}
+grafico_ajuste <- autoplot(train, series = "Observada") +
+  autolayer(fitted(mod_meses), series = "Ajustada") +
   labs(colour = "Serie") +
   tema_graficos(
-    titulo_x = "Año",
-    titulo_y = "Consumo de gas (millones de pies cúbicos)",
+    titulo_x   = "Año",
+    titulo_y   = "Consumo de gas (miles de millones de pies cúbicos)",
     usar_linea = FALSE
   )
 
-grafico_ajuste
+graf_ACF_reg <- ggAcf(residuals(mod_meses), lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "ACF", usar_linea = FALSE, fuente = NULL)
+
+graf_res_reg <- grafico_residuos_tiempo(mod_meses, titulo_y = "Residuos")
+graf_qq_reg  <- grafico_qq_residuos(mod_meses)
+
+saveRDS(grafico_ajuste, file = "../../Resultados/Graficos/regresion_ajuste.rds")
+saveRDS(graf_ACF_reg,   file = "../../Resultados/Graficos/graficoACF_regresion.rds")
+saveRDS(graf_res_reg,   file = "../../Resultados/Graficos/grafico_residuos_regresion.rds")
+saveRDS(graf_qq_reg,    file = "../../Resultados/Graficos/grafico_qq_regresion.rds")
 ```
-
-
-
-```{r}
-
-archivos <- c(
-  modelo = "../../Resultados/Modelos/regresion_modelo.rds",
-  grafico = "../../Resultados/Graficos/regresion_ajuste.rds"
-)
-
-saveRDS(modelo_elegido, archivos[["modelo"]])
-saveRDS(grafico_ajuste, archivos[["grafico"]])
-
-data.frame(
-  archivo = basename(archivos),
-  creado = file.exists(archivos),
-  row.names = NULL
-)
-```
-
-
-
-
-```{r}
-evaluacion_regresion <- data.frame(
-  Modelo = "Regresión con indicadores mensuales",
-  AIC = AIC(mod_meses),
-  BIC = BIC(mod_meses),
-  RMSE = metricas_prueba["Test set", "RMSE"],
-  MAE = metricas_prueba["Test set", "MAE"]
-)
-
-ruta_evaluacion <- "../../Resultados/Modelos/regresion_evaluacion_prueba.rds"
-saveRDS(evaluacion_regresion, ruta_evaluacion)
-
-readRDS(ruta_evaluacion)
-```
-

@@ -1,135 +1,182 @@
 ---
-title: "arima"
+title: "SARIMA"
 format: html
 ---
-# Librerías
+
+# Librerías y datos
+
 ```{r}
 library(ggplot2)
 library(forecast)
 library(knitr)
+library(tseries)
+library(astsa)
+
 source("../../Scripts/Utils/utils.R")
+
+gas   <- readRDS("../../Datos/datos_limpios.rds")
+train <- window(gas / 1e3, start = c(2000, 1), end = c(2025, 6))
+test  <- window(gas / 1e3, start = c(2025, 7), end = c(2026, 6))
+
+c(entrenamiento = length(train), prueba = length(test))
 ```
 
-# Datos
-```{r}
-gas <- readRDS("../../Datos/datos_limpios.rds")
-```
-
-# División del Dataset
-
-Se busca generar pronósticos a 1 año. Por lo tanto, los datos de prueba deben tener esa misma extensión.
-
-- **Entrenamiento:** ara los datos de entrenamiento se seleccionaron 26.5 años, equivalente al 95% de los datos totales.
-- **Prueba:** para los datos de prueba se seleccionaron 1 año, equivalente al 5% de los datos totales.
-
-```{r}
-train<- window(gas/1e03,start=c(2000,1), end =c(2025,6))
-test<- window(gas/1e03,start =c(2025,7), end=c(2026,6))
-```
-
-
-# Modelos SARIMA
-
-## Ajuste de los modelos
+# Identificación y pruebas de estacionariedad
 
 ```{r, warning=FALSE}
-#Evaluar estacionariedad con Pruebas Dickey Fuller y KPSS
-adf.test(train)$p.v #p.value=0.01 #hay evidencia de estacionariedad
-kpss.test(train)$p.v #p.value=0.1 #no hay evidencia de no estacionariedad
-Acf(train) #no hay una disminución lenta de las autocorrelaciones, propio de la estacionariedad
+train_diff12 <- diff(train, lag = 12)
+
+# Pruebas en la serie original
+adf_orig  <- adf.test(train)
+kpss_orig <- kpss.test(train)
+adf_orig
+kpss_orig
+
+# Prueba ADF (y KPSS) en la serie diferenciada estacionalmente (D = 1)
+adf_diff12  <- adf.test(train_diff12)
+kpss_diff12 <- kpss.test(train_diff12)
+adf_diff12
+kpss_diff12
+
+adf_sarima <- data.frame(
+  Serie           = c("Serie original", "Serie diferenciada estacionalmente (D = 1)"),
+  Estadistico_ADF = round(c(unname(adf_orig$statistic), unname(adf_diff12$statistic)), 3),
+  Rezagos         = c(unname(adf_orig$parameter), unname(adf_diff12$parameter)),
+  p_value         = sprintf("%.3f", c(adf_orig$p.value, adf_diff12$p.value)),
+  row.names       = NULL
+)
+adf_sarima
 ```
 
 ```{r}
-#Revisar PACF y ACF
-invisible(acf2(train, max.lag=48))
+#| label: fig-acf-pacf-sarima
+#| fig-cap: Funciones de autocorrelación (ACF) y autocorrelación parcial (PACF) de la serie original y con diferenciación estacional
+#| fig-subcap:
+#|   - "ACF original"
+#|   - "PACF original"
+#|   - "ACF (diff estacional)"
+#|   - "PACF (diff estacional)"
+#| layout-ncol: 4
+
+g_acf_orig  <- ggAcf(train, lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "ACF", usar_linea = FALSE, fuente = NULL)
+g_pacf_orig <- ggPacf(train, lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "PACF", usar_linea = FALSE, fuente = NULL)
+g_acf_diff  <- ggAcf(train_diff12, lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "ACF", usar_linea = FALSE, fuente = NULL)
+g_pacf_diff <- ggPacf(train_diff12, lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "PACF", usar_linea = FALSE, fuente = NULL)
+
+g_acf_orig
+g_pacf_orig
+g_acf_diff
+g_pacf_diff
 ```
 
+# Ajuste de los modelos candidatos
+
 ```{r}
-#Modelos
-arima1 <-Arima(train, order = c(4,0,0), seasonal = c(2,1,0))
-arima2 <-Arima(train, order = c(3,0,0), seasonal = c(2,1,0))
-arima3 <-Arima(train, order = c(3,0,0), seasonal = c(2,1,1))
-arima4 <-Arima(train, order = c(1,0,0), seasonal = c(2,1,1))
-arima5 <-Arima(train, order = c(1,0,1), seasonal = c(2,1,1))
+arima1 <- Arima(train, order = c(4, 0, 0), seasonal = c(2, 1, 0))
+arima2 <- Arima(train, order = c(3, 0, 0), seasonal = c(2, 1, 0))
+arima3 <- Arima(train, order = c(3, 0, 0), seasonal = c(2, 1, 1))
+arima4 <- Arima(train, order = c(1, 0, 0), seasonal = c(2, 1, 1))
+arima5 <- Arima(train, order = c(1, 0, 1), seasonal = c(2, 1, 1))
+
+modelos_arima <- list(
+  "SARIMA(4,0,0)(2,1,0)[12]" = arima1,
+  "SARIMA(3,0,0)(2,1,0)[12]" = arima2,
+  "SARIMA(3,0,0)(2,1,1)[12]" = arima3,
+  "SARIMA(1,0,0)(2,1,1)[12]" = arima4,
+  "SARIMA(1,0,1)(2,1,1)[12]" = arima5
+)
+
+summary(arima1)
+summary(arima2)
+summary(arima3)
+summary(arima4)
+summary(arima5)
 ```
 
+# Diagnóstico de residuos y verificación de supuestos
+
 ```{r}
-#Condiciones de los coeficientes
-arima1;arima2;arima3;arima4;arima5
+# SARIMA(4,0,0)(2,1,0)[12]
+checkresiduals(arima1, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(arima1))))
+
+# SARIMA(3,0,0)(2,1,0)[12]
+checkresiduals(arima2, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(arima2))))
+
+# SARIMA(3,0,0)(2,1,1)[12]
+checkresiduals(arima3, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(arima3))))
+
+# SARIMA(1,0,0)(2,1,1)[12]
+checkresiduals(arima4, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(arima4))))
+
+# SARIMA(1,0,1)(2,1,1)[12]
+checkresiduals(arima5, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(arima5))))
+
+diag_arima <- diagnostico_residuos(modelos_arima, lag = 24)
+diag_arima
 ```
 
-## Generación de pronósticos
+## Raíces inversas (círculo unitario)
 
 ```{r}
-fc_arima1 <- forecast(arima1, h=length(test))
-fc_arima2 <- forecast(arima2, h=length(test))
-fc_arima3 <- forecast(arima3, h=length(test))
-fc_arima4 <- forecast(arima4, h=length(test))
-fc_arima5 <- forecast(arima5, h=length(test))
+graf_raices_arima <- autoplot(arima1) +
+  tema_graficos(titulo_x = "Real", titulo_y = "Imaginario", usar_linea = FALSE, fuente = NULL)
+graf_raices_arima
 ```
 
-## Desempeño
+# Evaluación y selección del modelo
 
 ```{r}
-desemp_arima <- data.frame(
-  Modelo = c("ARIMA(4,0,0)(2,1,0)",
-             "ARIMA(3,0,0)(2,1,0)",
-             "ARIMA(3,0,0)(2,1,1)",
-             "ARIMA(1,0,0)(2,1,1)",
-             "ARIMA(1,0,1)(2,1,1)"),
-  RMSE = c(accuracy(fc_arima1, test)["Test set", "RMSE"],
-           accuracy(fc_arima2, test)["Test set", "RMSE"],
-           accuracy(fc_arima3, test)["Test set", "RMSE"],
-           accuracy(fc_arima4, test)["Test set", "RMSE"],
-           accuracy(fc_arima5, test)["Test set", "RMSE"]),
-  MAE = c(accuracy(fc_arima1, test)["Test set", "MAE"],
-          accuracy(fc_arima2, test)["Test set", "MAE"],
-          accuracy(fc_arima3, test)["Test set", "MAE"],
-          accuracy(fc_arima4, test)["Test set", "MAE"],
-          accuracy(fc_arima5, test)["Test set", "MAE"]),
-  AIC = c(fc_arima1$model$aic,
-          fc_arima2$model$aic,
-          fc_arima3$model$aic,
-          fc_arima4$model$aic,
-          fc_arima5$model$aic),
-  BIC = c(fc_arima1$model$bic,
-          fc_arima2$model$bic,
-          fc_arima3$model$bic,
-          fc_arima4$model$bic,
-          fc_arima5$model$bic))
+desemp_arima <- tabla_indicadores(modelos_arima, test)
 desemp_arima
 ```
 
+Se selecciona el modelo `SARIMA(4,0,0)(2,1,0)[12]` por obtener los menores errores fuera de muestra (RMSE, MAE y MAPE) y cumplir estacionariedad y no autocorrelación.
 
 # Exportables
 
-## Modelo
+## Modelo ganador
+
 ```{r}
-modelo_arima <- arima1
-saveRDS(modelo_arima, file = "../../Resultados/Modelos/modelo_arima.rds")
+saveRDS(arima1, file = "../../Resultados/Modelos/modelo_arima.rds")
 ```
 
-## Tabla desempeño
+## Tablas
+
 ```{r}
-tabla_arima <- desemp_arima
-saveRDS(tabla_arima, file = "../../Resultados/Graficos/tabla_arima.rds")
+saveRDS(desemp_arima, file = "../../Resultados/Tablas/tabla_arima.rds")
+saveRDS(diag_arima,   file = "../../Resultados/Tablas/diagnostico_arima.rds")
+saveRDS(adf_sarima,   file = "../../Resultados/Tablas/adf_sarima.rds")
 ```
 
 ## Gráficos
-```{r}
-graf_ACF_arima <- ggAcf(arima1$residuals, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago",
-    titulo_y = "ACF")
-graf_PACF_arima <-ggPacf(arima1$residuals, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago",
-    titulo_y = "PACF")
-saveRDS(graf_ACF_arima, file = "../../Resultados/Graficos/graficoACF_arimap.rds")
-saveRDS(graf_PACF_arima, file = "../../Resultados/Graficos/graficoPACF_arima.rds")
-```
 
 ```{r}
-#Raíces inversas
-g4 <- autoplot(arima1)
+graf_ACF_arima <- ggAcf(residuals(arima1), lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "ACF", usar_linea = FALSE, fuente = NULL)
+
+graf_PACF_arima <- ggPacf(residuals(arima1), lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "PACF", usar_linea = FALSE, fuente = NULL)
+
+graf_res_arima <- grafico_residuos_tiempo(arima1, titulo_y = "Residuos")
+graf_qq_arima  <- grafico_qq_residuos(arima1)
+
+saveRDS(graf_ACF_arima,    file = "../../Resultados/Graficos/graficoACF_arima.rds")
+saveRDS(graf_PACF_arima,   file = "../../Resultados/Graficos/graficoPACF_arima.rds")
+saveRDS(graf_res_arima,    file = "../../Resultados/Graficos/grafico_residuos_arima.rds")
+saveRDS(graf_qq_arima,     file = "../../Resultados/Graficos/grafico_qq_arima.rds")
+saveRDS(graf_raices_arima, file = "../../Resultados/Graficos/grafico_raices_arima.rds")
+saveRDS(
+  list(acf_orig = g_acf_orig, pacf_orig = g_pacf_orig,
+       acf_diff = g_acf_diff, pacf_diff = g_pacf_diff),
+  file = "../../Resultados/Graficos/graficos_acf_pacf_sarima.rds"
+)
 ```

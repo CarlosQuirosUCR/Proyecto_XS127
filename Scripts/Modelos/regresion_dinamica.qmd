@@ -3,229 +3,63 @@ title: "Regresión Dinámica"
 format: html
 ---
 
-## Regresión Dinámica
-
-1. Probar todos los modelos que consideren necesarios y escoger el mejor basandose en criterios de información, métricas de desempeño y supuestos del modelo.
-
-2. Incluir una breve descripción del análisis realizado.
-
-3. Exportar en formato rds, dentro de la Ruta "Resultados/Modelo" el modelo ganador junto a los gráficos que se incluirán en el artículo.
-
-4. No debe hacer pronósticos.
-
-
-## Cargar los datos
+# Librerías y datos
 
 ```{r}
 library(forecast)
 library(ggplot2)
+library(tseries)
 
 source("../../Scripts/Utils/utils.R")
 
-gas <- readRDS("../../Datos/datos_limpios.rds")
-
-list(
-  clase = class(gas),
-  inicio = start(gas),
-  fin = end(gas),
-  frecuencia = frequency(gas),
-  observaciones = length(gas),
-  tiene_faltantes = anyNA(gas),
-  todos_finitos = all(is.finite(gas)),
-  todos_positivos = all(gas > 0)
-)
-```
-
-
-# division de datos
-
-```{r}
+gas   <- readRDS("../../Datos/datos_limpios.rds")
 train <- window(gas / 1e3, start = c(2000, 1), end = c(2025, 6))
 test  <- window(gas / 1e3, start = c(2025, 7), end = c(2026, 6))
 
 c(entrenamiento = length(train), prueba = length(test))
 ```
 
-
-
-## Anáñisis Espectral
+# Identificación de la estructura de los errores
 
 ```{r}
-espectro_gas <- stats::spec.pgram(
-  as.numeric(gas),
-  demean = TRUE,
-  detrend = FALSE,
-  plot = FALSE
-)
-
-pico <- which.max(espectro_gas$spec)
-frecuencia_pico <- espectro_gas$freq[pico]
-
-plot(
-  espectro_gas,
-  log = "no",
-  xlab = "Frecuencia",
-  ylab = "Potencia espectral",
-  main = ""
-)
-
-abline(v = frecuencia_pico, col = "red", lty = 2)
-
-data.frame(
-  frecuencia_ciclos_mes = frecuencia_pico,
-  periodo_meses = 1 / frecuencia_pico
-)
-```
-
-
-
-
-
-
-## Revision de la Autocorrelación
-
-```{r}
-library(forecast)
-library(ggplot2)
+#| label: fig-acf-pacf-reg-errores
+#| fig-cap: Funciones de autocorrelación (ACF) y autocorrelación parcial (PACF) de los errores del modelo de regresión con indicadores mensuales
+#| fig-subcap:
+#|   - "ACF de los errores de regresión"
+#|   - "PACF de los errores de regresión"
+#| layout-ncol: 2
 
 regresion_base_meses <- forecast::tslm(gas ~ season)
+residuos_meses       <- as.numeric(residuals(regresion_base_meses))
 
-residuos_meses <- as.numeric(
-  residuals(regresion_base_meses)
-)
+graf_acf_err_reg <- ggAcf(residuos_meses, lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago (meses)", titulo_y = "Autocorrelación", usar_linea = FALSE)
 
-ggAcf(residuos_meses, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago (meses)",
-    titulo_y = "Autocorrelación",
-    usar_linea = FALSE
-  )
+graf_pacf_err_reg <- ggPacf(residuos_meses, lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago (meses)", titulo_y = "Autocorrelación parcial", usar_linea = FALSE)
 
-ggPacf(residuos_meses, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezagos",
-    titulo_y = "Autocorrelación parcial",
-    usar_linea = FALSE
-  )
+graf_acf_err_reg
+graf_pacf_err_reg
 ```
 
+La ACF de los errores decae gradualmente y la PACF presenta un pico dominante en el rezago 1, lo que motiva incorporar una estructura de errores AR(1).
 
-
-
-```{r}
-
-regresion_base_fourier1 <- forecast::tslm(
-  gas ~ forecast::fourier(gas, K = 1)
-)
-
-residuos_fourier1 <- as.numeric(
-  residuals(regresion_base_fourier1)
-)
-
-forecast::ggAcf(residuos_fourier1, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezagos",
-    titulo_y = "Autocorrelación",
-    usar_linea = FALSE
-  )
-
-forecast::ggPacf(residuos_fourier1, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago (meses)",
-    titulo_y = "Autocorrelación parcial",
-    usar_linea = FALSE
-  )
-```
-
-
+# Ajuste de los modelos candidatos
 
 ```{r}
-regresion_base_fourier2 <- forecast::tslm(
-  gas ~ forecast::fourier(gas, K = 2)
-)
-
-residuos_fourier2 <- as.numeric(
-  residuals(regresion_base_fourier2)
-)
-
-forecast::ggAcf(residuos_fourier2, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago (meses)",
-    titulo_y = "Autocorrelación",
-    usar_linea = FALSE
-  )
-
-forecast::ggPacf(residuos_fourier2, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezagos",
-    titulo_y = "Autocorrelación parcial",
-    usar_linea = FALSE
-  )
-```
-
-
-
-```{r}
-regresion_base_fourier3 <- forecast::tslm(
-  gas ~ forecast::fourier(gas, K = 3)
-)
-
-residuos_fourier3 <- as.numeric(
-  residuals(regresion_base_fourier3)
-)
-
-forecast::ggAcf(residuos_fourier3, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago (meses)",
-    titulo_y = "Autocorrelación",
-    usar_linea = FALSE
-  )
-
-forecast::ggPacf(residuos_fourier3, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezagos",
-    titulo_y = "Autocorrelación parcial",
-    usar_linea = FALSE
-  )
-```
-
-
-
-Se ajustaron cuatro modelos; Una presenta la estacionalidad con indicadores mensuales y las otras tres con términos de Fourier (K=1, 2, 3). El modelo con indicadores mensuales, la autocorrelación disminuyó en los primeros rezagos y la autocorrelación parcial fue más marcada en el rezago 1. 
-
-
-## Ajuste de los modelos candidatos
-
-```{r}
-mes <- factor(cycle(train), levels = 1:12)
+mes     <- factor(cycle(train), levels = 1:12)
 x_meses <- model.matrix(~ mes)[, -1, drop = FALSE]
 
-din_meses <- forecast::Arima(
-  train,
-  xreg = x_meses,
-  order = c(1, 0, 0),
-  method = "ML"
-)
+din_meses    <- forecast::Arima(train, xreg = x_meses,                        order = c(1, 0, 0), method = "ML")
+din_fourier1 <- forecast::Arima(train, xreg = forecast::fourier(train, K = 1), order = c(1, 0, 0), method = "ML")
+din_fourier2 <- forecast::Arima(train, xreg = forecast::fourier(train, K = 2), order = c(1, 0, 0), method = "ML")
+din_fourier3 <- forecast::Arima(train, xreg = forecast::fourier(train, K = 3), order = c(1, 0, 0), method = "ML")
 
-din_fourier1 <- forecast::Arima(
-  train,
-  xreg = forecast::fourier(train, K = 1),
-  order = c(1, 0, 0),
-  method = "ML"
-)
-
-din_fourier2 <- forecast::Arima(
-  train,
-  xreg = forecast::fourier(train, K = 2),
-  order = c(1, 0, 0),
-  method = "ML"
-)
-
-din_fourier3 <- forecast::Arima(
-  train,
-  xreg = forecast::fourier(train, K = 3),
-  order = c(1, 0, 0),
-  method = "ML"
+modelos_dinamicos <- list(
+  "Indicadores mensuales + AR(1)" = din_meses,
+  "Fourier K = 1 + AR(1)"         = din_fourier1,
+  "Fourier K = 2 + AR(1)"         = din_fourier2,
+  "Fourier K = 3 + AR(1)"         = din_fourier3
 )
 
 summary(din_meses)
@@ -234,216 +68,119 @@ summary(din_fourier2)
 summary(din_fourier3)
 ```
 
-
-
-## Diagnosticar las innovaciones
-
+# Diagnóstico de residuos y verificación de supuestos
 
 ```{r}
-modelos_dinamicos <- list(
-  "Indicadores mensuales + AR(1)" = din_meses,
-  "Fourier K = 1 + AR(1)" = din_fourier1,
-  "Fourier K = 2 + AR(1)" = din_fourier2,
-  "Fourier K = 3 + AR(1)" = din_fourier3
+# Indicadores mensuales + AR(1)
+checkresiduals(din_meses, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(din_meses))))
+
+# Fourier K = 1 + AR(1)
+checkresiduals(din_fourier1, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(din_fourier1))))
+
+# Fourier K = 2 + AR(1)
+checkresiduals(din_fourier2, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(din_fourier2))))
+
+# Fourier K = 3 + AR(1)
+checkresiduals(din_fourier3, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(din_fourier3))))
+
+diag_dinamicos <- diagnostico_residuos(modelos_dinamicos, lag = 24)
+diag_dinamicos
+```
+
+## Prueba de raíz unitaria (ADF) y círculo unitario en los errores AR(1)
+
+```{r}
+adf_err_reg <- tseries::adf.test(residuals(din_meses, type = "regression"))
+adf_err_inn <- tseries::adf.test(residuals(din_meses, type = "innovation"))
+
+adf_rd <- data.frame(
+  Serie           = c("Errores de regresión (eta_t)", "Innovaciones AR(1) (eps_t)"),
+  Estadistico_ADF = round(c(unname(adf_err_reg$statistic), unname(adf_err_inn$statistic)), 3),
+  Rezagos         = c(unname(adf_err_reg$parameter), unname(adf_err_inn$parameter)),
+  p_value         = sprintf("%.3f", c(adf_err_reg$p.value, adf_err_inn$p.value)),
+  row.names       = NULL
 )
+adf_rd
 
-for (nombre in names(modelos_dinamicos)) {
-  cat("\n", nombre, "\n")
-
-  forecast::checkresiduals(
-    modelos_dinamicos[[nombre]],
-    lag = 24,
-    plot = FALSE
-  )
-}
+graf_raices_rd <- autoplot(din_meses) +
+  tema_graficos(titulo_x = "Real", titulo_y = "Imaginario", usar_linea = FALSE, fuente = NULL)
+graf_raices_rd
 ```
 
-
-
-
-```{r}
-library(forecast)
-library(ggplot2)
-
-for (nombre in names(modelos_dinamicos)) {
-
-  innovacion_actual <- as.numeric(
-    residuals(
-      modelos_dinamicos[[nombre]],
-      type = "innovation"
-    )
-  )
-
-  print(
-    forecast::ggAcf(innovacion_actual, lag.max = 36) +
-      ggplot2::labs(title = nombre) +
-      tema_graficos(
-        titulo_x = "Rezago",
-        titulo_y = "Autocorrelación de las innovaciones",
-        usar_linea = FALSE
-      )
-  )
-}
-```
-
-
-
+# Evaluación y selección del modelo
 
 ```{r}
-library(forecast)
-library(ggplot2)
-
-innovaciones <- do.call(
-  rbind,
-  lapply(names(modelos_dinamicos), function(nombre) {
-    data.frame(
-      anio = as.numeric(time(gas)),
-      modelo = nombre,
-      innovacion = as.numeric(
-        residuals(
-          modelos_dinamicos[[nombre]],
-          type = "innovation"
-        )
-      )
-    )
-  })
-)
-
-innovaciones$modelo <- factor(
-  innovaciones$modelo,
-  levels = names(modelos_dinamicos)
-)
-
-ggplot(innovaciones, aes(x = anio, y = innovacion)) +
-  geom_hline(yintercept = 0, colour = "grey60") +
-  geom_line(linewidth = 0.3) +
-  facet_wrap(~ modelo, ncol = 1) +
-  tema_graficos(
-    titulo_x = "Año",
-    titulo_y = "Innovación (millones de pies cúbicos)",
-    usar_linea = FALSE
-  )
-```
-
-
-
-La prueba de Ljung–Box hasta el rezago 24 presentó autocorrelación en las innovaciones de Fourier que mostró un patrón que se repetía cada seis meses en el modelo con indicadores mensuales y los de Fourier con K=2 y K=3, los valores p fueron 0,2196, 0,1388 y 0,3523, respectivamente.
-
-
-## Comparar y seleccionar modelo 
-
-```{r}
-tabla_dinamicos <- do.call(rbind, lapply(names(modelos_dinamicos), function(nombre) {
-  modelo <- modelos_dinamicos[[nombre]]
-  errores <- forecast::accuracy(modelo)
-
-  data.frame(
-    Modelo = nombre,
-    AICc = modelo$aicc,
-    BIC = stats::BIC(modelo),
-    RMSE = errores[1, "RMSE"],
-    MAE = errores[1, "MAE"],
-    MAPE = errores[1, "MAPE"]
-  )
-}))
-
-tabla_dinamicos[order(tabla_dinamicos$AICc), ]
-```
-
-
-El modelo seleccionado fue
-
-$$
-\begin{aligned}
-Y_t &= \beta_0 + \beta_1 I_1 + \cdots + \beta_{11} I_{11} + \eta_t, \\
-\eta_t &= \phi_1 \eta_{t-1} + \epsilon_t.
-\end{aligned}
-$$
-
-
-
-
-
-```{r}
-mes_prueba <- factor(cycle(test), levels = 1:12)
+mes_prueba     <- factor(cycle(test), levels = 1:12)
 x_meses_prueba <- model.matrix(~ mes_prueba)[, -1, drop = FALSE]
 colnames(x_meses_prueba) <- colnames(x_meses)
 
-pronostico_prueba_dinamica <- forecast::forecast(
-  din_meses,
-  xreg = x_meses_prueba
+xreg_prueba <- list(
+  x_meses_prueba,
+  forecast::fourier(train, K = 1, h = length(test)),
+  forecast::fourier(train, K = 2, h = length(test)),
+  forecast::fourier(train, K = 3, h = length(test))
 )
 
-metricas_prueba_dinamica <- forecast::accuracy(
-  pronostico_prueba_dinamica, test
-)["Test set", c("RMSE", "MAE"), drop = FALSE]
-
-metricas_prueba_dinamica
+tabla_dinamicos <- tabla_indicadores(modelos_dinamicos, test, xreg_list = xreg_prueba)
+tabla_dinamicos
 ```
 
+Se selecciona el modelo `Indicadores mensuales + AR(1)` por presentar los menores valores en todos los indicadores y cumplir el supuesto de no autocorrelación.
 
+# Exportables
 
-## gráfico del modelo seleccionado
-
+## Modelo ganador
 
 ```{r}
-library(ggplot2)
+saveRDS(din_meses, file = "../../Resultados/Modelos/regresion_dinamica_modelo.rds")
+```
 
+## Tablas
+
+```{r}
+saveRDS(tabla_dinamicos, file = "../../Resultados/Tablas/tabla_regresion_dinamica.rds")
+saveRDS(diag_dinamicos,  file = "../../Resultados/Tablas/diagnostico_regresion_dinamica.rds")
+saveRDS(adf_rd,          file = "../../Resultados/Tablas/adf_regresion_dinamica.rds")
+```
+
+## Gráficos
+
+```{r}
 datos_ajuste <- data.frame(
-  anio = as.numeric(time(gas)),
-  observado = as.numeric(gas),
-  ajustado = as.numeric(fitted(din_meses))
+  anio      = as.numeric(time(train)),
+  observado = as.numeric(train),
+  ajustado  = as.numeric(fitted(din_meses))
 )
 
 grafico_ajuste <- ggplot(datos_ajuste, aes(x = anio)) +
   geom_line(aes(y = observado, color = "Observado"), linewidth = 0.6) +
-  geom_line(aes(y = ajustado, color = "Ajustado"), linewidth = 0.6) +
+  geom_line(aes(y = ajustado,  color = "Ajustado"),  linewidth = 0.6) +
   scale_color_manual(
-    values = c("Observado" = "grey35", "Ajustado" = "#0072B2"),
+    values = c("Observado" = "grey35", "Ajustado" = "#4682B4"),
     breaks = c("Observado", "Ajustado")
   ) +
   tema_graficos(
-    titulo_x = "Año",
-    titulo_y = "Consumo (millones de pies cúbicos)",
+    titulo_x   = "Año",
+    titulo_y   = "Consumo (miles de millones de pies cúbicos)",
     usar_linea = FALSE
   ) +
-  labs(color = NULL) +
-  theme(legend.position = "bottom")
+  labs(color = NULL)
 
-grafico_ajuste
+graf_ACF_rd <- ggAcf(residuals(din_meses), lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "ACF", usar_linea = FALSE, fuente = NULL)
+
+graf_res_rd <- grafico_residuos_tiempo(din_meses, titulo_y = "Innovaciones")
+graf_qq_rd  <- grafico_qq_residuos(din_meses)
+
+saveRDS(grafico_ajuste, file = "../../Resultados/Graficos/regresion_dinamica_ajuste.rds")
+saveRDS(list(acf = graf_acf_err_reg, pacf = graf_pacf_err_reg),
+        file = "../../Resultados/Graficos/graficos_acf_pacf_rd.rds")
+saveRDS(graf_raices_rd, file = "../../Resultados/Graficos/grafico_raices_rd.rds")
+saveRDS(graf_ACF_rd,    file = "../../Resultados/Graficos/graficoACF_rd.rds")
+saveRDS(graf_res_rd,    file = "../../Resultados/Graficos/grafico_residuos_rd.rds")
+saveRDS(graf_qq_rd,     file = "../../Resultados/Graficos/grafico_qq_rd.rds")
 ```
-
-
-
-La serie ajustada reproduce el patrón del consumo de gas se puede ver que las diferencias son visibles en algunos picos. El modelo subestima los picos de 2014 y 2025 y sobreestima el de 2006.
-
-```{r}
-saveRDS(din_meses, "../../Resultados/Modelos/regresion_dinamica_modelo.rds")
-saveRDS(grafico_ajuste, "../../Resultados/Graficos/regresion_dinamica_ajuste.rds")
-```
-
-
-
-```{r}
-saveRDS(tabla_dinamicos, "../../Resultados/Modelos/regresion_dinamica_comparacion.rds")
-```
-
-
-
-```{r}
-evaluacion_regresion_dinamica <- data.frame(
-  Modelo = "Indicadores mensuales con errores AR(1)",
-  AIC = AIC(din_meses),
-  AICc = din_meses$aicc,
-  BIC = BIC(din_meses),
-  RMSE = metricas_prueba_dinamica["Test set", "RMSE"],
-  MAE = metricas_prueba_dinamica["Test set", "MAE"]
-)
-
-ruta_evaluacion <- "../../Resultados/Modelos/regresion_dinamica_evaluacion_prueba.rds"
-saveRDS(evaluacion_regresion_dinamica, ruta_evaluacion)
-
-readRDS(ruta_evaluacion)
-```
-
-

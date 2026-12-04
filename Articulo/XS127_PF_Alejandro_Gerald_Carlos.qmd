@@ -46,6 +46,7 @@ execute:
 ```{r}
 library(forecast)
 library(readxl)
+library(knitr)
 ```
 ```{r}
 tiempo <- "Mes"
@@ -62,23 +63,27 @@ datos <- read_excel("../Datos/datos_gas.xlsx")
 ts_completa <- ts(datos$`Consumo de Gas Residencial`, start=c(1973,1), frequency = 12)
 # Cargar la serie para los últimos 16 años.
 ts_recortada <- readRDS("../Datos/datos_limpios.rds")
+
 ```
 
+## Resumen
+
+El gas natural es una de las principales fuentes de energía de los hogares en Estados Unidos, sobre todo para la calefacción durante el invierno. En este estudio se comparan cuatro enfoques de series temporales para pronosticar el consumo residencial mensual de gas natural: suavizamiento exponencial, regresión, regresión dinámica y modelos SARIMA. Se utilizaron datos de la U.S. Energy Information Administration entre enero de 2000 y junio de 2026, y los últimos 12 meses se reservaron como conjunto de prueba. Los modelos se evaluaron según el cumplimiento de los supuestos, las métricas de error (RMSE, MAE y MAPE) y los criterios de información. El modelo SARIMA(4,0,0)(2,1,0)[12] obtuvo el mejor desempeño (RMSE = 34.86, MAPE = 4.78 %) y cumplió el supuesto de no autocorrelación. Con este modelo se pronosticó el consumo de julio de 2026 a junio de 2027. Los resultados pueden orientar decisiones de política energética para prevenir el desabasto.
 
 # Introducción
 
 
 El gas natural es una importante fuente de energía para los hogares del los Estados Unidos. Para el año 2023, representó aproximadamente el 41% del consumo energético en el sector residencial estadounidense, mientras que, cerca del 60% de las viviendas utilizaron este recurso para actividades como la calefacción, el calentamiento de agua, la cocina y el secado de ropa [@eia2024gas]. Estos datos evidencian la relevancia de este producto dentro de la demanda energética residencial, y motivan el estudio de su comportamiento en el tiempo. 
 
-En la presente investigación, se trabajará con la serie de tiempo consumo de gas residencial en Estados Unidos, publicada por la @eia_us_ng_residential_consumption. La variable está expresada en millones de pies cúbicos y su periodicidad es mensual, con registros desde enero de 1973 hasta junio de 2026, es decir, se poseen 642 observaciones. El amplio período proporciona una base histórica adecuada para realizar el análisis descriptivo inicial, evaluar la composición de la serie, y pronosticar valores por medio de modelos de series temporales.
+En la presente investigación, se trabajará con la serie de tiempo consumo de gas residencial en Estados Unidos, publicada por la @eia_us_ng_residential_consumption. La variable está expresada en millones de pies cúbicos y su periodicidad es mensual, con registros desde enero de 1973 hasta junio de 2026, es decir, se poseen 642 observaciones. La serie fue recortada de enero del 2000 a junio del 2026, para eliminar patrones estructurales muy antiguos, dejando el tamaño de muestra en 318 unidades. El amplio período proporciona una base histórica adecuada para realizar el análisis descriptivo inicial, evaluar la composición de la serie, y pronosticar valores por medio de modelos de series temporales.
 
 Desde el punto de vista estadístico, el consumo residencial de gas natural es considerado como un fenómeno de interés, debido a que su comportamiento puede presentar variaciones en el tiempo, patrones asociados a la estacionalidad y tendencia al mediano-largo plazo. El análisis de estas características permite conocer la evolución de la demanda energética residencial y evaluar la pertinencia de distintas técnicas de modelado aplicadas sobre esta serie temporal. 
 
 Por otra parte, Estados Unidos, a diferencia de muchos otros países, cuenta con una extensa y compleja infraestructura destinada al transporte y distribución de gas natural. La mayoría de los hogares no utilizan cilindros de gas, pues existe un sistema de tuberías por medio del cual se distribuye el recurso a las viviendas. El cobro se realiza según el consumo, como suele ocurrir con la electricidad en la mayoría de naciones del mundo. 
 
-Según menciona @valdezGas, Estados Unidos es el uno de los máximos productores de gas natural a nivel mundial. Por lo tanto, este hidrocarburo es una de las fuentes de energía más utilizadas por los hogares en ese país, tanto para realizar las labores cotidianas como  para alimentar los sistemas de calefacción de las vivienda. Asimismo, debido a las bajas temperaturas que se presentan en este país durante el invierno, principalmente en las regiones ubicadas hacia el norte, sobre todo en las zonas cercanas a los Grandes Lagos (Nueva York, Michigan, Minnesota, etc.) o a las Montañas Rocallosas (Montana, Wyoming, etc.), el consumo de gas natural adquiere una mayor relevancia durante esta época del año [@timmer2007relations].
+Según menciona @valdezGas, Estados Unidos es el uno de los máximos productores de gas natural a nivel mundial. Por lo tanto, este hidrocarburo es una de las fuentes de energía más utilizadas por los hogares en ese país, tanto para realizar las labores cotidianas como  para alimentar los sistemas de calefacción de las vivienda. Asimismo, debido a las bajas temperaturas que se presentan durante el invierno, principalmente en las regiones ubicadas hacia el norte, sobre todo en las zonas cercanas a los Grandes Lagos (Nueva York, Michigan, Minnesota, etc.) o a las Montañas Rocallosas (Montana, Wyoming, etc.), el consumo de gas natural adquiere una mayor relevancia durante esta época del año [@timmer2007relations].
 
-Debido a la alta demanda que posee el gas natural en los Estados Unidos, principalmente durante el invierno, es relevante pronosticar su consumo mensual, sobre todo en las épocas del año en que su uso es mayor, y donde un desabasto sería crítico, pues se podría comprometer la salud física de las personas, especialmente de aquellas que no pueden costear un aumento significativo en el precio del gas, producido por una alza importante en la demanda y una oferta insuficiente.
+Debido a la alta demanda que posee el gas natural en los Estados Unidos, principalmente durante el invierno, es relevante pronosticar su consumo mensual, sobre todo en las épocas del año en que su uso es mayor, y donde un desabasto sería crítico, pues se podría comprometer la salud física de las personas, especialmente de aquellas que no pueden costear un aumento significativo en el precio de este producto, producido por una alza importante en la demanda y una oferta insuficiente.
 
 Por último, en el análisis de series temporales energéticas se utilizan métodos de descomposición para aislar la tendencia, estacionalidad y componente irregular. Jiang et al. [@Jiang2023WPDVMDLSTM] desarrollaron un marco híbrido con LSTM para pronosticar el consumo mensual de gas en Estados Unidos, filtrando el ruido estacional. Asimismo, Wei y Bai [@Wei2022SSACNNBiGRU] propusieron el esquema SSA-CNN-BiGRU para consumo en edificios del Reino Unido, combinando el análisis espectral singular con redes profundas para reducir la no estacionariedad y volatilidad de datos.
 
@@ -117,8 +122,10 @@ ggseasonplot(ts_completa, continuous = TRUE)+
   )
   
 ```
+Por otra parte, se utiliza la descomposición clásica para analizar por separado los componentes de la serie, en la @fig-descomposicion (panel a), se observa que para todo el período de tiempo, la serie muestra una marcada estacionalidad, además, a largo plazo se observa la presencia de cierto patrón cíclico. Para evitar que efectos estructurales muy antiguos pudiesen afectar los pronósticos, se trabajará con el período que comprende entre enero de 2000 y junio de 2026.
 
-En el panel b se presenta la descomposición de la serie para este período más reciente. Se observa que el patrón estacional presenta una forma aproximadamente sinusoidal, la cual debe tomarse en cuenta a la hora de modelar la serie.  Asimismo,  destaca una disminución de la tendencia durante los años 2009-2010, que podría estar relacionada con los efectos de la crisis económica de 2008-2009. Por otra parte la disminución en la tendencia alrededor del año 2005, puede estar vinculada a la destrucción que produjo los huracanes Katrina y Rita, que causaron un aumento en los precios del gas natural debido a que se vio afectada la producción de este mineral en el Golfo de México. 
+
+En el panel b se presenta la descomposición de la serie para este período más reciente. Se observa que el patrón estacional presenta una forma aproximadamente sinusoidal, la cual debe tomarse en cuenta a la hora de modelar la serie.  Asimismo,  destaca una disminución de la tendencia-ciclo durante los años 2009-2010, que podría estar relacionada con los efectos de la crisis económica de 2008-2009. De igual manera, el descenso en la tendencia-ciclo alrededor del año 2005, puede estar vinculada a la destrucción que produjeron los huracanes Katrina y Rita, que causó un aumento en los precios del gas natural debido a que se vio afectada la producción de este mineral en el Golfo de México. 
 
 ```{r}
 #| label: fig-descomposicion
@@ -179,14 +186,425 @@ autoplot(descomposicion_serie_recortada, range.bars = FALSE) +
   )
 ```
 
+Para responder a la pregunta de con qué modelo es posible predecir el consumo de gas natural en EE. UU. y por qué, se emplearán cuatro enfoques: suavizamiento exponencial, modelos de regresión, modelos ARIMA/SARIMA y modelos de regresión dinámica. En cada enfoque se seleccionará la especificación que mejor cumpla los supuestos y que presente el mejor desempeño según las métricas de error (el error absoluto medio, MAE; la raíz del error cuadrático medio, RMSE; y el error porcentual absoluto medio, MAPE) y los criterios de información (el criterio de información de Akaike, AIC, y el criterio de información bayesiano, BIC). Los indicadores de desempeño se calcularon sobre el conjunto de test que corresponde a los últimos 12 meses de la serie recortada. 
 
+En cuanto a los modelos de suavizamiento exponencial, considerando que la serie presenta un fuerte patrón estacional, ausencia de tendencia definida y una varianza global aproximadamente constante, no se aplicó transformación logarítmica y se evaluaron dos formulaciones aditivas sin tendencia (eliminando la ecuación de la pendiente): el modelo clásico de Holt-Winters aditivo sin tendencia, estimado mediante minimización de errores cuadráticos, y su formulación en espacio de estados $\text{ETS}(\text{A,N,A})$ (error aditivo, sin tendencia y estacionalidad aditiva). Al comparar ambas alternativas en el conjunto de prueba, se seleccionó el modelo clásico de Holt-Winters aditivo sin tendencia por obtener menores errores de pronóstico en el conjunto de prueba. La ecuación del modelo ganador viene dada por:
+
+$$
+\begin{aligned}
+l_t &= 0.1402\,(Y_t - S_{t-12}) + 0.8598\,l_{t-1}, && \text{(nivel)} \\
+S_t &= 0.2169\,(Y_t - l_t) + 0.7831\,S_{t-12}, && \text{(estacionalidad)} \\
+\hat{Y}_{t+h} &= l_t + S_{t-12+h}, && \text{(pronóstico)}
+\end{aligned}
+$$ {#eq-hw}
+
+Por su parte, con respecto a los modelos de regresión se compararon cuatro especificaciones. En el primer modelos se usó indicadores mensuales (dummy estacionales), con enero como referencia, de manera que cada coeficiente mensual representa la diferencia entre el consumo promedio del mes correspondiente y el de enero. En los otros tres modelos se usaron términos de Fourier. El primero incluyó un armónico de doce meses, el segundo combinó los de doce y seis meses, y el tercero añadió el de cuatro meses. Luego de que se ajustaron los modelos, se revisó la distribución de los residuos con gráficos de cuantiles normales y se aplicó la prueba de Breusch–Godfrey hasta el rezago 24 para evaluar si los residuos de distintos meses estaban correlacionados y el modelo seleccionado fue el de indicadores mensuales. La ecuación del modelo ganador viene dada por:
+
+$$
+\begin{aligned}
+Y_t &= 901.87 - 133.46\,I_{2,t} - 299.77\,I_{3,t} - 541.21\,I_{4,t} \\
+    &\quad - 694.83\,I_{5,t} - 766.70\,I_{6,t} - 786.69\,I_{7,t} - 792.99\,I_{8,t} \\
+    &\quad - 782.57\,I_{9,t} - 680.31\,I_{10,t} - 446.92\,I_{11,t} - 156.64\,I_{12,t} + \varepsilon_t
+\end{aligned}
+$$ {#eq-regresion}
+
+De igual manera, se ajustaron cuatro modelos de regresión dinámica con errores AR(1) debido a que la autocorrelación parcial de los residuos estuvo más marcada en el primer rezago. En uno de los modelos propuestos se representó el patrón anual con indicadores mensuales, tomando enero como referencia. En los otros tres modelos propuestos se utilizó los términos de Fourier con uno, dos y tres armónicos respectivamente. Para evaluar si quedaba dependencia temporal después del ajuste de los modelos, se revisó la función de autocorrelación de las innovaciones y se aplicó la prueba de Ljung–Box hasta el rezago 24. Se seleccionó el modelo con indicadores mensuales y errores AR(1) y la prueba no mostró evidencia de autocorrelación. La ecuación del modelo ganador viene dada por:
+
+$$
+\begin{aligned}
+Y_t &= 901.87 - 133.45\,I_{2,t} - 299.76\,I_{3,t} - 541.20\,I_{4,t} \\
+    &\quad - 694.82\,I_{5,t} - 766.70\,I_{6,t} - 786.77\,I_{7,t} - 793.02\,I_{8,t} \\
+    &\quad - 782.59\,I_{9,t} - 680.38\,I_{10,t} - 447.12\,I_{11,t} - 157.20\,I_{12,t} + \eta_t, \\
+&\quad \text{donde } (1 - 0.3611\,B)\,\eta_t = \varepsilon_t
+\end{aligned}
+$$ {#eq-regresion-dinamica}
+
+Para los modelos SARIMA, se evaluó la estacionariedad de la serie mediante las funciones de autocorrelación (ACF) y autocorrelación parcial (PACF) y pruebas formales. La serie resultó estacionaria en su componente no estacional, por lo que no se aplicaron transformaciones logarítmicas ni diferenciación ordinaria ($d = 0$). Sin embargo, las autocorrelaciones en los rezagos múltiplos de 12 resultaron significativas y decayeron lentamente, indicio de no estacionariedad estacional, por lo que se aplicó una diferenciación estacional de orden uno ($D = 1$). Con base en la ACF y la PACF de la serie diferenciada, se propusieron cinco modelos candidatos y se verificó que sus coeficientes cumplieran las condiciones de estacionariedad e invertibilidad. El SARIMA$(4,0,0)(2,1,0)_{12}$ presentó el mejor desempeño predictivo. Aunque no es el modelo con los menores criterios de información, se priorizaron las métricas fuera de muestra (RMSE y MAE) sobre las de ajuste, dado que el objetivo del estudio es la capacidad de pronóstico. La ecuación del modelo ganador viene dada por:
+
+$$
+\begin{aligned}
+\bigl(1 - 0.3149\,B - 0.0263\,B^2 &- 0.1632\,B^3 + 0.0425\,B^4\bigr) \\
+&\times \bigl(1 + 0.5358\,B^{12} + 0.4045\,B^{24}\bigr)\bigl(1 - B^{12}\bigr)\,Y_t = \varepsilon_t
+\end{aligned}
+$$ {#eq-sarima}
+
+Finalmente, el procesamiento, el modelado y el análisis estadístico se realizaron en R [@r_core], utilizando el entorno de desarrollo integrado RStudio [@rstudio] y el módulo base `stats` para el suavizamiento exponencial clásico de Holt-Winters. Para la importación de datos, la estimación y el pronóstico de los modelos (incluyendo espacio de estados, regresión, regresión dinámica y SARIMA), las pruebas de estacionariedad y diagnóstico de residuos, la visualización gráfica y la generación de tablas y reportes reproducibles se emplearon las librerías `readxl` [@readxl], `forecast` [@forecast], `tseries` [@tseries], `astsa` [@astsa], `lmtest` [@lmtest], `ggplot2` [@ggplot2] y `knitr` [@knitr].
 
 
 # Resultados
 
+```{r}
+options(knitr.kable.NA = "—")
+```
+
+## Suavizamiento exponencial
+
+En primer lugar, bajo el enfoque de suavizamiento exponencial, el modelo aditivo de Holt-Winters sin tendencia es el que genera los mejores resultados, tal y como se observa en la @tbl-suav, pues presenta valores menores en todas las métricas. La marcada diferencia podría deberse a que ambos modelos utilizan distintos métodos de estimación, a pesar de que presentan la misma estructura. De hecho, en el modelo ETS, el valor estimado del parámetro $\gamma$ es muy cercano a cero, mientras que en Holt-Winters es de 0.2168.
+
+```{r}
+#| label: tbl-suav
+#| tbl-cap: Indicadores de desempeño de los modelos de suavizamiento exponencial (conjunto de prueba)
+#| tbl-pos: "H"
+
+tabla_suavexp <- readRDS("../Resultados/Tablas/tabla_suavexp.rds")
+kable(tabla_suavexp, format = "latex", booktabs = TRUE, align = c("l", "r", "r", "r", "r", "r"))
+```
+
+La @tbl-diag-suav muestra que ninguno de los modelos satisface los supuestos de no autocorrelación  y normalidad de los errores, pues se rechaza la hiótesis nula de las pruebas de Ljung-Box y Shapiro, ya que los valores p asociados a ambas son menores al nivel de significancia previamente establecido del 5%.
+
+
+```{r}
+#| label: tbl-diag-suav
+#| tbl-cap: Diagnóstico de residuos de los modelos de suavizamiento exponencial
+#| tbl-pos: "H"
+
+diag_suavexp <- readRDS("../Resultados/Tablas/diagnostico_suavexp.rds")
+kable(diag_suavexp, format = "latex", booktabs = TRUE, align = c("l", "r", "r"))
+```
+
+## Regresión
+
+En el enfoque de regresión (ver @tbl-reg), el modelo con indicadores mensuales produce las mejores predicciones, pues posee el menor MAE(38.48), MAPE(9.39) y RMSE(54.11). Además, de todos los modelos, es el que tiene menor AIC(3299.30). Por otra parte, dado el claro patrón sinusoidal de la serie, es extraño que los modelos con términos de fourier no dieran mejores resultados, no obstante, la amplitud de las fluctuaciones no es siempre la misma (es un poco irregular) y esto pudo haber afectado el desempeño del modelo.
+
+
+```{r}
+#| label: tbl-reg
+#| tbl-cap: Indicadores de desempeño de los modelos de regresión (conjunto de prueba)
+#| tbl-pos: "H"
+
+tabla_reg <- readRDS("../Resultados/Tablas/tabla_regresion.rds")
+kable(tabla_reg, format = "latex", booktabs = TRUE, align = c("l", "r", "r", "r", "r", "r"))
+```
+
+La @tbl-diag-reg evidencia que ninguno de los modelos satisface los supuestos de no autocorrelación y normalidad de los errores, pues en todos los casos los valores p asociadas a las pruebas de Breusch-Geofrey y Shapiro-Wilks son menores a 0.05 (se rechaza $H_{0}$). 
+
+```{r}
+#| label: tbl-diag-reg
+#| tbl-cap: Diagnóstico de residuos de los modelos de regresión
+#| tbl-pos: "H"
+
+diag_reg <- readRDS("../Resultados/Tablas/diagnostico_regresion.rds")
+kable(diag_reg, format = "latex", booktabs = TRUE, align = c("l", "r", "r"))
+```
+
+## Regresión dinámica
+
+En los modelos de regresión, los residuos muestran una clara autocorrelación (ver @fig-acf-pacf-rd), pues la ACF, para todos los modelos, decae exponencialmente de manera gradual y la PACF presenta un pico importante en el primer rezago, lo cual sugiere modelar los errores como un proceso AR(1). 
+
+
+```{r}
+#| label: fig-acf-pacf-rd
+#| fig-cap: ACF y PACF de los errores del modelo de regresión con indicadores mensuales
+#| fig-subcap:
+#|   - "ACF de los errores"
+#|   - "PACF de los errores"
+#| fig-pos: "H"
+#| layout-ncol: 2
+#| fig-width: 4.8
+#| fig-height: 2.6
+
+graf_rd <- readRDS("../Resultados/Graficos/graficos_acf_pacf_rd.rds")
+graf_rd$acf  + labs(caption = NULL)
+graf_rd$pacf + labs(caption = NULL)
+```
+
+
+Según la @tbl-rd, el modelo con los mejores pronósticos es el ajustado con indicadores mensuales y error AR(1), pues obtuvo los menores valores en los indicadores de desempeño ($\text{RMSE} = 54.17$, $\text{MAE} = 38.20$, $\text{MAPE} = 9.16\%$). De igual manera, este modelo presenta los menores criterios de información ($\text{AIC} = 3258.47$, $\text{BIC} = 3310.60$). Al realizar la prueba de Dickey-Fuller se comprueba la estacionariedad de los errores del modelo $\eta_t$ ($\text{ADF} = -5.699$, $p = 0.010$), pues se rechaza la presencia de raíces unitarias.
+
+
+```{r}
+#| label: tbl-rd
+#| tbl-cap: Indicadores de desempeño de los modelos de regresión dinámica (conjunto de prueba)
+#| tbl-pos: "H"
+
+tabla_rd <- readRDS("../Resultados/Tablas/tabla_regresion_dinamica.rds")
+kable(tabla_rd, format = "latex", booktabs = TRUE, align = c("l", "r", "r", "r", "r", "r"))
+```
+
+Asimismo, la @tbl-diag-rd confirma que al incorporar errores $\text{AR}(1)$ se corrige la autocorrelación en los modelos de indicadores mensuales ($p = 0.209$), Fourier $K = 2$ ($p = 0.346$) y Fourier $K = 3$ ($p = 0.355$), aunque persiste el rechazo de normalidad ($p \le 0.002$).
+
+```{r}
+#| label: tbl-diag-rd
+#| tbl-cap: Diagnóstico de innovaciones de los modelos de regresión dinámica
+#| tbl-pos: "H"
+
+diag_rd <- readRDS("../Resultados/Tablas/diagnostico_regresion_dinamica.rds")
+kable(diag_rd, format = "latex", booktabs = TRUE, align = c("l", "r", "r"))
+```
+
+## Modelos SARIMA
+
+En la @fig-acf-pacf-sarima, se observa que la serie original presenta una clara autocorrelación en los rezagos estacionales (múltiplos de 12 y 6). Al aplicar diferenciación estacional (D=1), se elimina considerablemente el patrón estacional de la ACF y PACF, además la serie resultante es estacionaria, según lo confirma la prueba aumentada de Dickey-Fuller ($\text{ADF} = -5.420$, $p = 0.010$). Se procede a ajustar cinco especificaciones de modelos SARIMA, tomando en cuenta que en la ACF se observa un decaimiento gradual y en la PACF dos rezagos significativos, a nivel estacional. 
+
+
+```{r}
+#| label: fig-acf-pacf-sarima
+#| fig-cap: ACF y PACF de la serie original y con diferenciación estacional ($D = 1$)
+#| fig-subcap:
+#|   - "ACF original"
+#|   - "PACF original"
+#|   - "ACF (diff estacional)"
+#|   - "PACF (diff estacional)"
+#| fig-pos: "H"
+#| layout-ncol: 4
+#| fig-width: 3.2
+#| fig-height: 2.5
+
+graf_sar <- readRDS("../Resultados/Graficos/graficos_acf_pacf_sarima.rds")
+graf_sar$acf_orig  + labs(caption = NULL)
+graf_sar$pacf_orig + labs(caption = NULL)
+graf_sar$acf_diff  + labs(caption = NULL)
+graf_sar$pacf_diff + labs(caption = NULL)
+```
+
+
+En la @tbl-sarima, se resume el desempeño y ajuste de los modelos evaluados. Puede apreciarse que la especificación  $\text{SARIMA}(4,0,0)(2,1,0)_{12}$ obtiene el mejor desempeño predictivo ($\text{RMSE} = 34.86$, $\text{MAE} = 21.48$, $\text{MAPE} = 4.78\%$). No obstante, con este modelo se obtienen criterios de información levemente mayores al resto.
+
+```{r}
+#| label: tbl-sarima
+#| tbl-cap: Indicadores de desempeño de los modelos SARIMA (conjunto de prueba)
+#| tbl-pos: "H"
+
+tabla_arima <- readRDS("../Resultados/Tablas/tabla_arima.rds")
+kable(tabla_arima, format = "latex", booktabs = TRUE, align = c("l", "r", "r", "r", "r", "r"))
+```
+
+Asimismo, en la @tbl-diag-sarima se verifica que los cinco modelos cumplen con el supuesto de no autocorrelación de los errores, pues el valor p asociado a la prueba de Ljung-Box es mayor 0.05 en todos los casos. No obstante, se rechaza la normalidad de los residuos en la prueba de Shapiro-Wilks ($p = 0.000$) para todos los modelos.
+
+```{r}
+#| label: tbl-diag-sarima
+#| tbl-cap: Diagnóstico de residuos de los modelos SARIMA
+#| tbl-pos: "H"
+
+diag_arima <- readRDS("../Resultados/Tablas/diagnostico_arima.rds")
+kable(diag_arima, format = "latex", booktabs = TRUE, align = c("l", "r", "r"))
+```
+
+## Diagnóstico de supuestos para los modelos finalistas
+
+A continuación, se analiza de manera gráfica los supuestos de los modelos finalistas de cada enfoque. En primer lugar, en la @fig-acf-finalistas se muestra el ACF de los residuos. Según este gráfico, la regresión dinámica y SARIMA son los únicos enfoques que generan residuos que pareciesen independientes. Esto se verifica en la prueba de Ljung-cox realizada previamente. 
+
+
+
+```{r}
+#| label: fig-acf-finalistas
+#| fig-cap: Función de autocorrelación (ACF) de los residuos de los cuatro modelos finalistas
+#| fig-subcap:
+#|   - "Holt-Winters"
+#|   - "Regresión"
+#|   - "Regresión dinámica"
+#|   - "SARIMA"
+#| fig-pos: "H"
+#| layout-ncol: 4
+#| fig-width: 3.2
+#| fig-height: 2.3
+
+readRDS("../Resultados/Graficos/graficoACF_suavexp.rds")
+readRDS("../Resultados/Graficos/graficoACF_regresion.rds")
+readRDS("../Resultados/Graficos/graficoACF_rd.rds")
+readRDS("../Resultados/Graficos/graficoACF_arima.rds")
+```
+
+Asimismo, todos los modelos presentan varianza global constante en los errores, tal y como se muestra en la @fig-residuos-finalistas. Nótese que la variabilidad no aumenta en el tiempo, ni existen patrones claros. No obstante, algunos modelos presentan cierta volatilidad local.
+
+
+```{r}
+#| label: fig-residuos-finalistas
+#| fig-cap: Residuos en el tiempo de los cuatro modelos finalistas (2000–2025)
+#| fig-subcap:
+#|   - "Holt-Winters"
+#|   - "Regresión"
+#|   - "Regresión dinámica"
+#|   - "SARIMA"
+#| fig-pos: "H"
+#| layout-ncol: 4
+#| fig-width: 3.2
+#| fig-height: 2.3
+
+readRDS("../Resultados/Graficos/grafico_residuos_suavexp.rds")
+readRDS("../Resultados/Graficos/grafico_residuos_regresion.rds")
+readRDS("../Resultados/Graficos/grafico_residuos_rd.rds")
+readRDS("../Resultados/Graficos/grafico_residuos_arima.rds")
+```
+
+Por otra parte, en la @fig-qq-finalistas se observa que ninguno de los modelos cumple el supuesto de normalidad de los errores. Este comportamiento puede estar influenciado por la volatilidad que se observa en la @fig-residuos-finalistas y afecta considerablemente la confiabilidad de los intervalos predictivos.
+
+```{r}
+#| label: fig-qq-finalistas
+#| fig-cap: Gráficos de cuantiles normales (Q-Q) de los residuos de los cuatro modelos finalistas
+#| fig-subcap:
+#|   - "Holt-Winters"
+#|   - "Regresión"
+#|   - "Regresión dinámica"
+#|   - "SARIMA"
+#| fig-pos: "H"
+#| layout-ncol: 4
+#| fig-width: 3.2
+#| fig-height: 2.3
+
+readRDS("../Resultados/Graficos/grafico_qq_suavexp.rds")
+readRDS("../Resultados/Graficos/grafico_qq_regresion.rds")
+readRDS("../Resultados/Graficos/grafico_qq_rd.rds")
+readRDS("../Resultados/Graficos/grafico_qq_arima.rds")
+```
+
+Por último , la @fig-raices muestra el círculo unitario para los dos modelos ganadores con estructura autorregresiva: `Indicadores mensuales + AR(1)` y $\text{SARIMA}(4,0,0)(2,1,0)_{12}$. En ambos casos todas las raíces inversas se ubican estrictamente dentro del círculo unitario, confirmando el cumplimiento de la condición de estacionariedad. No obstante, algunos valores están muy cercanos al borde del círculo, Sin embargo, dado que la prueba aumentada de Dickey-Fuller resultó significativa y se comprobó que las innovaciones de ambos modelos (regresión dinámica y SARIMA) se comportan como ruido blanco, se considera que estos presentan una mayor robustez.
+
+
+```{r}
+#| label: fig-raices
+#| fig-cap: Raíces inversas en el círculo unitario de los modelos ganadores con estructura AR
+#| fig-subcap:
+#|   - "Regresión dinámica AR(1)"
+#|   - "SARIMA(4,0,0)(2,1,0)[12]"
+#| fig-pos: "H"
+#| layout-ncol: 2
+#| fig-width: 4.2
+#| fig-height: 2.5
+
+graf_raices_rd    <- readRDS("../Resultados/Graficos/grafico_raices_rd.rds")
+graf_raices_arima <- readRDS("../Resultados/Graficos/grafico_raices_arima.rds")
+
+graf_raices_rd    + labs(caption = NULL) + theme(legend.position = "none")
+graf_raices_arima + labs(caption = NULL) + theme(legend.position = "none")
+```
+
+## Comparación de modelos
+
+En la @tbl-metricas se observa que el modelo SARIMA presenta el mejor desempeño en el conjunto de prueba, al obtener los valores más bajos de RMSE (34.86), MAE (21.48) y MAPE (4.78 %). Por su parte, los modelos de regresión y regresión dinámica presentan los errores más elevados, mientras que el suavizamiento exponencial obtiene resultados intermedios. Además, SARIMA cumple con el supuesto de ausencia de autocorrelación en los residuos, según la prueba de Ljung-Box. Aunque la regresión dinámica presenta los valores más bajos de AIC y BIC, SARIMA ofrece un mejor desempeño predictivo. Por tanto, se selecciona este último para realizar los pronósticos finales, considerando tanto sus resultados en el conjunto de prueba como el diagnóstico de sus residuos.
+
+```{r}
+#| label: tbl-metricas
+#| tbl-cap: Comparación de los modelos finales en el conjunto de prueba (julio 2025 – junio 2026)
+#| tbl-pos: "H"
+
+train <- window(ts_recortada / 1e3, start = c(2000, 1), end = c(2025, 6))
+test  <- window(ts_recortada / 1e3, start = c(2025, 7), end = c(2026, 6))
+
+m_hw     <- readRDS("../Resultados/Modelos/modelo_suavexp.rds")
+m_reg    <- readRDS("../Resultados/Modelos/regresion_modelo.rds")
+m_sarima <- readRDS("../Resultados/Modelos/modelo_arima.rds")
+m_rd     <- readRDS("../Resultados/Modelos/regresion_dinamica_modelo.rds")
+
+x_test_rd <- model.matrix(~ factor(cycle(test), levels = 1:12))[, -1, drop = FALSE]
+colnames(x_test_rd) <- paste0("mes", 2:12)
+
+modelos_finales <- list(
+  "Suavizamiento exponencial" = m_hw,
+  "Regresión"                 = m_reg,
+  "SARIMA"                    = m_sarima,
+  "Regresión dinámica"        = m_rd
+)
+
+tabla_metricas <- tabla_indicadores(
+  modelos_finales,
+  test,
+  xreg_list = list(NULL, NULL, NULL, x_test_rd)
+)
+names(tabla_metricas)[1] <- "Enfoque"
+
+kable(tabla_metricas, format = "latex", booktabs = TRUE, align = c("l", "r", "r", "r", "r", "r"))
+```
+
+
+## Pronóstico final a 12 meses
+
+Finalmente, el modelo SARIMA ganador se reentrenó utilizando la totalidad de la serie, desde enero de 2000 hasta junio de 2026 *n=318*, con el propósito de pronosticar el consumo residencial mensual durante los siguientes 12 meses, de julio de 2026 a junio de 2027. La @fig-pronostico-final muestra los valores observados, junto con los pronósticos puntuales y sus respectivos intervalos de predicción al 95 %. Se observa que el modelo logra reproducir el comportamiento estacional de la serie, con mínimos durante los meses de verano y un máximo en invierno.
+
+```{r}
+#| label: fig-pronostico-final
+#| fig-cap: Serie histórica (enero 2000 – junio 2026) y pronóstico a 12 meses (julio 2026 – junio 2027) con SARIMA(4,0,0)(2,1,0)[12]
+#| fig-pos: "H"
+#| fig-width: 6.4
+#| fig-height: 3.1
+
+# Serie histórica
+serie_final  <- ts_recortada / 1e3
+modelo_final <- Arima(serie_final, order = c(4, 0, 0), seasonal = c(2, 1, 0))
+fc_final     <- forecast(modelo_final, h = 12, level = 95)
+
+df_obs <- data.frame(
+  anio  = as.numeric(time(serie_final)),
+  valor = as.numeric(serie_final)
+)
+
+df_fc <- data.frame(
+  anio  = as.numeric(time(fc_final$mean)),
+  valor = as.numeric(fc_final$mean),
+  lo95  = as.numeric(fc_final$lower[, 1]),
+  hi95  = as.numeric(fc_final$upper[, 1])
+)
+
+ggplot() +
+  geom_ribbon(
+    data = df_fc,
+    aes(x = anio, ymin = lo95, ymax = hi95),
+    fill = "#4682B4",
+    alpha = 0.25
+  ) +
+  geom_line(
+    data = df_obs,
+    aes(x = anio, y = valor),
+    color = "#4682B4",
+    linewidth = 0.5
+  ) +
+  geom_line(
+    data = df_fc,
+    aes(x = anio, y = valor),
+    color = "#4682B4",
+    linewidth = 0.75
+  ) +
+  scale_x_continuous(breaks = seq(2000, 2027, by = 3)) +
+  tema_graficos(
+    titulo_x = "Año",
+    titulo_y = "Consumo\n(miles de mill. de pies cúbicos)",
+    usar_linea = FALSE
+  )
+```
+
+
+
 # Conclusiones
+
+En este estudio se compararon cuatro enfoques de series temporales para pronosticar el consumo residencial mensual de gas natural en Estados Unidos: suavizamiento exponencial, regresión, regresión dinámica y modelos SARIMA. Según la comparación de los modelos finales en el conjunto de prueba, el modelo más adecuado es el SARIMA(4,0,0)(2,1,0)[12]. Este modelo cumple el supuesto de no autocorrelación de los residuos y obtiene las mejores métricas de desempeño fuera en el conjunto de prueba (RMSE = 34.86, MAE = 21.48 y MAPE = 4.78 %). Supera así al suavizamiento exponencial de Holt-Winters y a los dos modelos de regresión.
+
+Su principal desventaja es que no es el modelo más parsimonioso: incluye cuatro términos autorregresivos no estacionales y dos estacionales, y sus interacciones, y hay especificaciones con menos parámetros y criterios de información más bajos. Sin embargo, como el objetivo de la investigación es pronosticar con la mayor precisión posible, se dio prioridad al poder predictivo sobre la simplicidad.
+
+Además, un resultado relevante es que las regresiones armónicas con términos de Fourier no dieron buenos resultados, a pesar de que el patrón estacional de la serie tiene una forma marcadamente sinusoidal. Esto fue más evidente en la especificación con un solo armónico. En cambio, los índices estacionales, representados con indicadores mensuales, funcionaron mejor tanto en la regresión lineal como en la regresión dinámica. Esto sugiere que la estacionalidad no es del todo simétrica, por lo que estimar un efecto propio para cada mes capta mejor las diferencias de consumo entre los meses de invierno y los de verano. También, a manera de recomendación, podría calibrarse los modelos que usan series de Fourier con una mayor variedad de valores de K (número de armónicos), por ejemplo de 1 a 6.
+
+Además, el patrón estacional de la serie es muy marcado y estable, lo que facilita la predicción porque se repite de forma sistemática año con año. Este patrón está estrechamente ligado a la temperatura: el mayor consumo de gas natural en invierno responde al uso de calefacción en los hogares estadounidenses. Por eso habría sido interesante incluir la temperatura como covariable en los modelos de regresión dinámica, o bien trabajar con modelos multivariantes que modelen de forma conjunta el consumo de gas y las condiciones climáticas.
+
+Por otra parte, la principal limitación del estudio es no haber utilizado la temperatura como covariable. Es probable que buena parte de la variabilidad que los modelos no explicaron se deba a inviernos más fríos o más cálidos de lo habitual. Además, en todos los modelos se rechazó el supuesto de normalidad de los residuos, por lo que los intervalos de predicción deben interpretarse con cautela. Asimismo, dado la volatilidad que presentan los errores, conviene probar otras especificaciones que modelen la heteroscedasticidad local, como GARCH y ARCH.
+
+Como líneas de trabajo futuro, se propone explorar los modelos aditivos generalizados (GAM), que pueden captar relaciones no lineales entre el consumo y sus predictores. También se propone usar redes neuronales recurrentes, que podrían aprovechar el conjunto completo de datos desde 1973. Asimismo, habría sido interesante aplicar el análisis espectral singular para describir las relaciones de largo plazo de la serie, como el patrón cíclico observado en la descomposición del período completo, y así poder generar predicciones a un horizonte más extenso.
+
+Por último, este tipo de modelos son una herramienta valiosa para orientar la política pública en materia energética. Contar con pronósticos confiables del consumo residencial de gas natural permite anticipar los meses de mayor demanda y tomar a tiempo decisiones sobre producción, almacenamiento y distribución para prevenir el desabasto. De este modo se contribuye a mejorar la calidad de vida de las personas, sobre todo la de los hogares más vulnerables, que dependen de este recurso para la calefacción en invierno y no pueden costear aumentos significativos en su precio.
+
+
+
+
+
 
 \newpage
 
 # Referencias Bibliográficas
+
+::: {#refs}
+:::
+
+\newpage
+
+# Anexos
+
+## Anexo 1. Link al repositorio de GitHub
+
+En el siguiente link se podrá encontrar todo el código fuente del proyecto:
+
+\begin{center}\textbf{\url{https://github.com/CarlosQuirosUCR/Proyecto_XS127.git}}\end{center}
+
+## Anexo 2. Link de acceso al repositorio con los datos
+
+En el siguiente link podrá encontrar los datos utilizados en el proyecto:
+
+\begin{center}\textbf{\url{https://www.eia.gov/dnav/ng/hist/n3010us2m.htm}}\end{center}
 

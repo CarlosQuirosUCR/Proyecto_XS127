@@ -1,99 +1,95 @@
 ---
-title: "suavizamiento_exponencial"
+title: "Suavizamiento Exponencial"
 format: html
 ---
 
 # Librerías y datos
 
-## Librerías
 ```{r}
 library(ggplot2)
 library(forecast)
 library(knitr)
+
 source("../../Scripts/Utils/utils.R")
+
+gas   <- readRDS("../../Datos/datos_limpios.rds")
+train <- window(gas / 1e3, start = c(2000, 1), end = c(2025, 6))
+test  <- window(gas / 1e3, start = c(2025, 7), end = c(2026, 6))
+
+c(entrenamiento = length(train), prueba = length(test))
 ```
 
-## Cargar serie
-```{r}
-gas <- readRDS("../../Datos/datos_limpios.rds")
-```
+- **Entrenamiento:** 25.5 años (enero 2000 – junio 2025, $n = 306$).
+- **Prueba:** 1 año (julio 2025 – junio 2026, $n = 12$).
 
-## División del Dataset
-```{r}
-train<- window(gas/1e03,start=c(2000,1), end =c(2025,6))
-test<- window(gas/1e03,start =c(2025,7), end=c(2026,6))
-```
+# Ajuste de los modelos candidatos
 
-- **Entrenamiento:** para los datos de entrenamiento se seleccionaron 26.5 años, equivalente al 95% de los datos totales.
-- **Prueba:** para los datos de prueba se seleccionaron 1 año, equivalente al 5% de los datos totales.
-
-
-# Suavizamiento Exponencial
-
-
-
-
-### Ajuste de los modelos
+Se ajustan las dos formulaciones aditivas sin tendencia: Holt-Winters clásico (`HoltWinters` con `beta = FALSE`) y su formulación en espacio de estados (`ETS(A,N,A)`).
 
 ```{r}
-hw_clasico <- hw(train, seasonal = "additive") #Holt
-hw_amortig <- hw(train, seasonal = "additive", damped = TRUE) #Holt amortiguado
+hw_sin_tend <- HoltWinters(train, beta = FALSE, seasonal = "additive")
+ets_ana     <- ets(train, model = "ANA")
+
+modelos_suav <- list(
+  "Holt-Winters aditivo sin tendencia" = hw_sin_tend,
+  "Espacio de estados ETS(A,N,A)"      = ets_ana
+)
+
+summary(forecast(hw_sin_tend, h = length(test)))
+summary(ets_ana)
 ```
 
-### Generación de pronósticos
+# Diagnóstico de residuos y verificación de supuestos
 
 ```{r}
-fc_hw_clasico <- forecast(hw_clasico, h=length(test))
-fc_hw_amortig <- forecast(hw_amortig, h=length(test))
+# Holt-Winters aditivo sin tendencia
+checkresiduals(hw_sin_tend, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(hw_sin_tend))))
+
+# Espacio de estados ETS(A,N,A)
+checkresiduals(ets_ana, lag = 24)
+shapiro.test(na.omit(as.numeric(residuals(ets_ana))))
+
+diag_suavexp <- diagnostico_residuos(modelos_suav, lag = 24)
+diag_suavexp
 ```
 
-### Desempeño
+# Evaluación y selección del modelo
 
 ```{r}
-desemp_hw <- data.frame(
-  Modelo = c("Holt Clásico", "Holt Amortig."),
-  RMSE = c(accuracy(fc_hw_clasico, test)["Test set", "RMSE"],
-           accuracy(fc_hw_amortig, test)["Test set", "RMSE"]),
-  MAE = c(accuracy(fc_hw_clasico, test)["Test set", "MAE"],
-          accuracy(fc_hw_amortig, test)["Test set", "MAE"]),
-  AIC = c(fc_hw_clasico$model$aic,
-          fc_hw_amortig$model$aic),
-  BIC = c(fc_hw_clasico$model$bic,
-          fc_hw_amortig$model$bic))
+desemp_hw <- tabla_indicadores(modelos_suav, test)
+desemp_hw
 ```
-
 
 # Exportables
 
-## Modelo
+## Modelo ganador
+
 ```{r}
-modelo_suavexp <- hw_clasico
-saveRDS(modelo_suavexp, file = "../../Resultados/Modelos/modelo_suavexp.rds")
+saveRDS(hw_sin_tend, file = "../../Resultados/Modelos/modelo_suavexp.rds")
 ```
 
-## Tabla desempeño
+## Tablas
+
 ```{r}
-tabla_suavexp <- desemp_hw
-saveRDS(tabla_suavexp, file = "../../Resultados/Graficos/tabla_suavexp.rds")
+saveRDS(desemp_hw,    file = "../../Resultados/Tablas/tabla_suavexp.rds")
+saveRDS(diag_suavexp, file = "../../Resultados/Tablas/diagnostico_suavexp.rds")
 ```
 
 ## Gráficos
+
 ```{r}
-graf_ACF_suavexp <- ggAcf(hw_amortig$residuals, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago",
-    titulo_y = "ACF")
-graf_PACF_suavexp <-ggPacf(hw_amortig$residuals, lag.max = 36) +
-  tema_graficos(
-    titulo_x = "Rezago",
-    titulo_y = "PACF")
-saveRDS(graf_ACF_suavexp, file = "../../Resultados/Graficos/graficoACF_suavexp.rds")
+graf_ACF_suavexp <- ggAcf(residuals(hw_sin_tend), lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "ACF", usar_linea = FALSE, fuente = NULL)
+
+graf_PACF_suavexp <- ggPacf(residuals(hw_sin_tend), lag.max = 35) +
+  tema_graficos(titulo_x = "Rezago", titulo_y = "PACF", usar_linea = FALSE, fuente = NULL)
+
+graf_res_suavexp <- grafico_residuos_tiempo(hw_sin_tend, titulo_y = "Residuos")
+graf_qq_suavexp  <- grafico_qq_residuos(hw_sin_tend)
+
+saveRDS(graf_ACF_suavexp,  file = "../../Resultados/Graficos/graficoACF_suavexp.rds")
 saveRDS(graf_PACF_suavexp, file = "../../Resultados/Graficos/graficoPACF_suavexp.rds")
-
-
-```{r}
-path_raiz <- getwd()
-dir <- paste0(path_raiz,"/Resultados")
-dir
+saveRDS(graf_res_suavexp,  file = "../../Resultados/Graficos/grafico_residuos_suavexp.rds")
+saveRDS(graf_qq_suavexp,   file = "../../Resultados/Graficos/grafico_qq_suavexp.rds")
 ```
-
